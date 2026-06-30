@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KIF共有ビューア</title>
+  <link rel="stylesheet" href="kif.css">
+</head>
+<body>
+  <main>
+    <section class="card split composer">
+      <div class="editor-pane">
+        <h2>KIF入力・出力</h2>
+        <label for="kifText">KIF</label>
+        <textarea id="kifText" spellcheck="false" placeholder="ここにKIFを貼ってね。例:
+手合割：平手
+手数----指手---------消費時間--
+1 ７六歩(77)
+2 ３四歩(33)"></textarea>
+        <div class="row editor-actions">
+          <button id="loadKifBtn">KIFから共有URL生成</button>
+          <button id="exportKifBtn" class="secondary">現在の棋譜をKIF出力</button>
+          <button id="copyKifBtn" class="secondary">KIFコピー</button>
+          <button id="resetBtn" class="secondary">初期化</button>
+        </div>
+        <div id="status" class="status"></div>
+      </div>
+
+      <div class="share-pane">
+        <h2>URLパラメータ</h2>
+        <label for="payloadInput">k payload</label>
+        <div class="row">
+          <input id="payloadInput" class="grow" type="text" autocomplete="off" spellcheck="false" placeholder="例: TD">
+          <button id="decodeBtn">kから復元</button>
+        </div>
+        <label for="urlInput">共有URL</label>
+        <div class="row">
+          <input id="urlInput" class="grow" type="text" autocomplete="off" spellcheck="false" readonly>
+          <button id="copyUrlBtn" class="secondary">URLコピー</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card viewer">
+      <h2>盤面</h2>
+      <div class="board-panel">
+        <div class="hand hand-top"><span id="topHandTitle" class="title">△ 後手持駒</span><span id="topHandPieces" class="pieces">なし</span></div>
+        <div class="board-wrap">
+          <table id="board" class="board" aria-label="将棋盤"></table>
+        </div>
+        <div class="hand hand-bottom"><span id="bottomHandTitle" class="title">▲ 先手持駒</span><span id="bottomHandPieces" class="pieces">なし</span></div>
+        <div class="controls">
+          <button id="firstBtn" class="secondary">|&lt;</button>
+          <button id="prevBtn" class="secondary">&lt;</button>
+          <span id="moveCounter" class="move-counter">0 / 0</span>
+          <button id="nextBtn" class="secondary">&gt;</button>
+          <button id="lastBtn" class="secondary">&gt;|</button>
+          <button id="mainLineBtn" class="secondary hidden">本譜</button>
+          <button id="flipBoardBtn" class="secondary" aria-pressed="false">反転</button>
+        </div>
+      </div>
+      <div class="moves">
+        <table>
+          <thead><tr><th>手数</th><th>指手</th><th>USI</th></tr></thead>
+          <tbody id="moveList"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="kif.js"></script>
+</body>
+</html>
