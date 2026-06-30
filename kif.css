@@ -456,7 +456,11 @@ table.board {
 
 @media (max-width: 940px) {
   :root { --board-cell: min(9.2vw, 44px); }
-  body { overflow: auto; }
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+  }
   main {
     height: auto;
     grid-template-columns: 1fr;
@@ -485,4 +489,116 @@ table.board {
   .controls { gap: 6px; }
   .moves table { font-size: .86rem; }
   .moves th, .moves td { padding: 3px 5px; }
+}
+
+@media (max-width: 520px) {
+  :root {
+    --board-cell: clamp(24px, calc((100vw - 70px) / 9), 38px);
+  }
+
+  main {
+    padding: 8px;
+    gap: 10px;
+  }
+
+  .viewer {
+    order: 1;
+    gap: 8px;
+  }
+
+  .composer {
+    order: 2;
+  }
+
+  .card {
+    padding: 8px;
+  }
+
+  .card h2 {
+    margin-bottom: 8px;
+    font-size: 1rem;
+  }
+
+  textarea {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .row {
+    align-items: stretch;
+  }
+
+  .share-pane .row > input,
+  .share-pane .row > button,
+  .editor-actions > button {
+    flex-basis: 100%;
+    width: 100%;
+  }
+
+  button {
+    min-height: 42px;
+    padding: 8px 10px;
+  }
+
+  .board-panel {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    width: 100%;
+  }
+
+  .hand,
+  .board-wrap,
+  .controls {
+    width: 100%;
+  }
+
+  .board-wrap {
+    overflow-x: auto;
+    padding: 1px;
+  }
+
+  .hand {
+    min-height: 38px;
+  }
+
+  .piece.hand-piece {
+    width: 21px;
+    height: 25px;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .controls button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .move-counter {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  #firstBtn { grid-column: 1; grid-row: 2; }
+  #prevBtn { grid-column: 2; grid-row: 2; }
+  #nextBtn { grid-column: 3; grid-row: 2; }
+  #lastBtn { grid-column: 4; grid-row: 2; }
+  #flipBoardBtn { grid-column: 5; grid-row: 2; }
+
+  #mainLineBtn {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .moves {
+    max-height: min(320px, 48vh);
+  }
+
+  .moves table {
+    font-size: .84rem;
+  }
 }
