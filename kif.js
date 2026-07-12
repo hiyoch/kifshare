@@ -17,6 +17,20 @@
   const HAND_ORDER = ['R', 'B', 'G', 'S', 'N', 'L', 'P'];
   const PROMOTABLE = new Set(['P', 'L', 'N', 'S', 'B', 'R']);
   const MOVE_END_WORDS = ['投了', '中断', '千日手', '持将棋', '反則勝ち', '反則負け', '入玉勝ち', '詰み', '切れ負け'];
+  const HANDICAPS = Object.freeze({
+    HIRATE: { id: 'HIRATE', label: '平手', removed: [], firstSide: 'b' },
+    KY: { id: 'KY', label: '香落ち', removed: [[1, 1]], firstSide: 'w' },
+    KA: { id: 'KA', label: '角落ち', removed: [[2, 2]], firstSide: 'w' },
+    HI: { id: 'HI', label: '飛車落ち', removed: [[8, 2]], firstSide: 'w' },
+    HIKY: { id: 'HIKY', label: '飛香落ち', removed: [[8, 2], [1, 1]], firstSide: 'w' },
+    '2': { id: '2', label: '二枚落ち', removed: [[8, 2], [2, 2]], firstSide: 'w' },
+    '4': { id: '4', label: '四枚落ち', removed: [[8, 2], [2, 2], [1, 1], [9, 1]], firstSide: 'w' },
+    '6': { id: '6', label: '六枚落ち', removed: [[8, 2], [2, 2], [1, 1], [9, 1], [2, 1], [8, 1]], firstSide: 'w' }
+  });
+  const HANDICAP_BY_KIF_NAME = new Map(
+    Object.values(HANDICAPS).map(handicap => [handicap.label, handicap.id])
+  );
+  HANDICAP_BY_KIF_NAME.set('飛車香落ち', 'HIKY');
 
   function coordKey(x, y) { return x + ',' + y; }
   function clonePiece(p) { return p ? { side: p.side, type: p.type } : null; }
@@ -35,8 +49,14 @@
   function emptyHands() {
     return { R: 0, B: 0, G: 0, S: 0, N: 0, L: 0, P: 0 };
   }
-  function initialState() {
-    const s = { board: new Map(), side: 'b', hands: { b: emptyHands(), w: emptyHands() } };
+  function handicapDefinition(handicap = 'HIRATE') {
+    const definition = HANDICAPS[handicap];
+    if (!definition) throw new Error('未対応の手合割です: ' + handicap);
+    return definition;
+  }
+  function initialState(handicap = 'HIRATE') {
+    const definition = handicapDefinition(handicap);
+    const s = { board: new Map(), side: definition.firstSide, hands: { b: emptyHands(), w: emptyHands() } };
     const set = (x, y, side, type) => s.board.set(coordKey(x, y), { side, type });
     const back = ['L','N','S','G','K','G','S','N','L'];
     for (let i = 0; i < 9; i++) {
@@ -50,6 +70,7 @@
       set(x, 3, 'w', 'P');
       set(x, 7, 'b', 'P');
     }
+    for (const [x, y] of definition.removed) s.board.delete(coordKey(x, y));
     return s;
   }
   function inBoard(x, y) { return x >= 1 && x <= 9 && y >= 1 && y <= 9; }
@@ -318,8 +339,8 @@
     return out.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
   }
 
-  function encodeMoves(moves) {
-    let s = initialState();
+  function encodeMoves(moves, handicap = 'HIRATE') {
+    let s = initialState(handicap);
     let x = 0n;
     let mul = 1n;
     for (const usi of moves) {
@@ -355,13 +376,13 @@
     return x;
   }
 
-  function decodePayload(payload) {
+  function decodePayload(payload, handicap = 'HIRATE') {
     if (!/^[A-Za-z0-9_-]*$/.test(payload)) throw new Error('payloadはbase64url文字だけで入力してください');
     if (payload.length > 0 && payload[payload.length - 1] === 'A') {
       throw new Error('非カノニカルです。payload末尾の A は不要です');
     }
     let x = payloadToInt(payload);
-    let s = initialState();
+    let s = initialState(handicap);
     const moves = [];
     while (true) {
       const list = legalMoves(s);
@@ -370,7 +391,7 @@
       x /= radix;
       if (d === 0) {
         if (x !== 0n) throw new Error('終端後に余分なデータがあります');
-        const canonical = encodeMoves(moves);
+        const canonical = encodeMoves(moves, handicap);
         if (canonical !== payload) throw new Error('非カノニカルです。正規表現は ' + canonical + ' です');
         return moves;
       }
@@ -481,11 +502,28 @@
     return true;
   }
 
-  function parseKif(kif) {
-    let s = initialState();
+  function parseKifGame(kif) {
+    const lines = kif.split(/\r?\n/);
+    let handicap = 'HIRATE';
+    let handicapSpecified = false;
+    for (let lineNo = 0; lineNo < lines.length; lineNo++) {
+      const match = lines[lineNo].match(/^\s*手合割\s*[：:]\s*(.*?)\s*$/);
+      if (!match) continue;
+      const kifName = match[1];
+      const parsedHandicap = HANDICAP_BY_KIF_NAME.get(kifName);
+      if (!parsedHandicap) {
+        throw new Error((lineNo + 1) + '行目: 未対応の手合割です: ' + kifName);
+      }
+      if (handicapSpecified && handicap !== parsedHandicap) {
+        throw new Error((lineNo + 1) + '行目: 手合割の指定が競合しています');
+      }
+      handicap = parsedHandicap;
+      handicapSpecified = true;
+    }
+
+    let s = initialState(handicap);
     let prevDest = null;
     const moves = [];
-    const lines = kif.split(/\r?\n/);
     for (let lineNo = 0; lineNo < lines.length; lineNo++) {
       const line = lines[lineNo];
       const normalizedLine = fullWidthToHalf(line);
@@ -509,7 +547,11 @@
       prevDest = { ...parsed.to };
       applyMove(s, usi);
     }
-    return moves;
+    return { handicap, moves };
+  }
+
+  function parseKif(kif) {
+    return parseKifGame(kif).moves;
   }
 
   function moveCanChoosePromotion(s, usi) {
@@ -538,15 +580,17 @@
     return sideMark + dest + pieceText + '(' + m.from.x + m.from.y + ')';
   }
 
-  function buildKifText(moves) {
-    let s = initialState();
+  function buildKifText(moves, handicap = 'HIRATE') {
+    const definition = handicapDefinition(handicap);
+    let s = initialState(handicap);
     let prevDest = null;
-    const out = [
-      '手合割：平手',
-      '先手：先手',
-      '後手：後手',
-      '手数----指手---------消費時間--'
-    ];
+    const out = ['手合割：' + definition.label];
+    if (handicap === 'HIRATE') {
+      out.push('先手：先手', '後手：後手');
+    } else {
+      out.push('下手：下手', '上手：上手');
+    }
+    out.push('手数----指手---------消費時間--');
     for (let i = 0; i < moves.length; i++) {
       const usi = moves[i];
       const notation = kifNotationForMove(s, usi, prevDest);
@@ -558,9 +602,9 @@
     return out.join('\n');
   }
 
-  function statesFromMoves(moves) {
-    const states = [initialState()];
-    let s = initialState();
+  function statesFromMoves(moves, handicap = 'HIRATE') {
+    const states = [initialState(handicap)];
+    let s = initialState(handicap);
     for (const usi of moves) {
       const next = cloneState(s);
       applyMove(next, usi);
@@ -616,8 +660,8 @@
     return parts.length ? parts.join('') : '<span class="hand-none">' + escapeHtml(handText(hand)) + '</span>';
   }
 
-  function replayNotations(moves) {
-    let s = initialState();
+  function replayNotations(moves, handicap = 'HIRATE') {
+    let s = initialState(handicap);
     let prevDest = null;
     const rows = [];
     for (let i = 0; i < moves.length; i++) {
@@ -631,15 +675,41 @@
     return rows;
   }
 
+  function participantName(side, handicap = 'HIRATE') {
+    handicapDefinition(handicap);
+    if (handicap === 'HIRATE') return side === 'b' ? '先手' : '後手';
+    return side === 'b' ? '下手' : '上手';
+  }
+
+  function makeShareUrl(payload, handicap = 'HIRATE', baseUrl = SHARE_BASE_URL) {
+    handicapDefinition(handicap);
+    const params = [];
+    if (handicap !== 'HIRATE') params.push('h=' + encodeURIComponent(handicap));
+    if (payload) params.push('k=' + encodeURIComponent(payload));
+    return params.length ? baseUrl + '?' + params.join('&') : baseUrl;
+  }
+
+  function parseShareParams(search) {
+    const params = search instanceof URLSearchParams ? search : new URLSearchParams(search);
+    let handicap = 'HIRATE';
+    if (params.has('h')) {
+      handicap = params.get('h') || '';
+      handicapDefinition(handicap);
+    }
+    return { handicap, payload: params.has('k') ? (params.get('k') || '') : '' };
+  }
+
   const api = {
-    initialState, legalMoves, encodeMoves, decodePayload, parseKif, buildKifText,
+    initialState, legalMoves, encodeMoves, decodePayload, parseKif, parseKifGame, buildKifText,
     parseUsiMove, applyMove, statesFromMoves, replayNotations,
+    makeShareUrl, parseShareParams,
     pieceJa: PIECE_JA
   };
   if (typeof globalThis !== 'undefined') globalThis.K1Shogi = api;
 
   function initUI() {
     const els = {
+      handicap: document.getElementById('handicapSelect'),
       payload: document.getElementById('payloadInput'),
       url: document.getElementById('urlInput'),
       kif: document.getElementById('kifText'),
@@ -664,20 +734,23 @@
       mainLineBtn: document.getElementById('mainLineBtn'),
       flipBoardBtn: document.getElementById('flipBoardBtn')
     };
-    let app = { moves: [], states: statesFromMoves([]), step: 0, flipped: false, editState: null, selected: null };
+    for (const definition of Object.values(HANDICAPS)) {
+      const option = document.createElement('option');
+      option.value = definition.id;
+      option.textContent = definition.label;
+      els.handicap.appendChild(option);
+    }
+    let app = { handicap: 'HIRATE', moves: [], states: statesFromMoves([]), step: 0, flipped: false, editState: null, selected: null };
 
     function setStatus(message, kind = '') {
       els.status.textContent = message || '';
       els.status.className = 'status' + (kind ? ' ' + kind : '');
     }
 
-    function makeShareUrl(payload) {
-      return payload ? SHARE_BASE_URL + '?k=' + encodeURIComponent(payload) : SHARE_BASE_URL;
-    }
-
-    function updateUrlFields(payload) {
+    function updateUrlFields(payload, handicap) {
+      els.handicap.value = handicap;
       els.payload.value = payload;
-      els.url.value = makeShareUrl(payload);
+      els.url.value = makeShareUrl(payload, handicap);
     }
 
     function currentState() {
@@ -903,8 +976,8 @@
       const s = currentState();
       const topSide = app.flipped ? 'b' : 'w';
       const bottomSide = app.flipped ? 'w' : 'b';
-      els.topHandTitle.textContent = topSide === 'b' ? '▲ 先手持駒' : '△ 後手持駒';
-      els.bottomHandTitle.textContent = bottomSide === 'b' ? '▲ 先手持駒' : '△ 後手持駒';
+      els.topHandTitle.textContent = (topSide === 'b' ? '▲ ' : '△ ') + participantName(topSide, app.handicap) + '持駒';
+      els.bottomHandTitle.textContent = (bottomSide === 'b' ? '▲ ' : '△ ') + participantName(bottomSide, app.handicap) + '持駒';
       els.topHandPieces.dataset.side = topSide;
       els.bottomHandPieces.dataset.side = bottomSide;
       els.topHandPieces.innerHTML = handHtml(s.hands[topSide], topSide, app.selected);
@@ -941,7 +1014,7 @@
     }
 
     function renderMoves() {
-      const rows = replayNotations(app.moves);
+      const rows = replayNotations(app.moves, app.handicap);
       let html = '';
       for (const row of rows) {
         const cur = row.no === app.step;
@@ -960,23 +1033,26 @@
       updateMainLineButton();
     }
 
-    function setMoves(moves, message) {
+    function setGame(handicap, moves, message) {
+      handicapDefinition(handicap);
+      app.handicap = handicap;
       app.moves = moves.slice();
-      app.states = statesFromMoves(app.moves);
+      app.states = statesFromMoves(app.moves, app.handicap);
       app.step = app.moves.length;
       app.editState = null;
       app.selected = null;
-      const payload = encodeMoves(app.moves);
-      updateUrlFields(payload);
+      const payload = encodeMoves(app.moves, app.handicap);
+      updateUrlFields(payload, app.handicap);
       renderAll(true);
       setStatus(message || (app.moves.length + '手を読み込みました'), 'ok');
     }
 
     function loadFromPayload() {
       try {
+        const handicap = els.handicap.value;
         const payload = els.payload.value.trim();
-        const moves = decodePayload(payload);
-        setMoves(moves, 'payloadから' + moves.length + '手を復元しました');
+        const moves = decodePayload(payload, handicap);
+        setGame(handicap, moves, 'payloadから' + moves.length + '手を復元しました');
       } catch (e) {
         setStatus(e.message, 'err');
       }
@@ -984,16 +1060,16 @@
 
     function loadFromKif() {
       try {
-        const moves = parseKif(els.kif.value);
-        setMoves(moves, 'KIFから' + moves.length + '手を読み込み、kを生成しました');
-        if (moves.length === 0) setStatus('KIFの指し手が見つかりませんでした。初期局面として扱います', 'ok');
+        const game = parseKifGame(els.kif.value);
+        setGame(game.handicap, game.moves, 'KIFから' + game.moves.length + '手を読み込み、kを生成しました');
+        if (game.moves.length === 0) setStatus('KIFの指し手が見つかりませんでした。初期局面として扱います', 'ok');
       } catch (e) {
         setStatus(e.message, 'err');
       }
     }
 
     function exportKif() {
-      els.kif.value = buildKifText(app.moves);
+      els.kif.value = buildKifText(app.moves, app.handicap);
       setStatus('現在の棋譜をKIF欄に出力しました', 'ok');
     }
 
@@ -1023,7 +1099,7 @@
       if (!els.kif.value.trim()) exportKif();
       copyText(els.kif.value, 'KIFをコピーしました');
     });
-    els.resetBtn.addEventListener('click', () => setMoves([], '初期局面に戻しました'));
+    els.resetBtn.addEventListener('click', () => setGame(app.handicap, [], '初期局面に戻しました'));
     els.firstBtn.addEventListener('click', () => goToStep(0));
     els.prevBtn.addEventListener('click', () => goToStep(app.step - 1));
     els.nextBtn.addEventListener('click', () => goToStep(app.step + 1));
@@ -1036,11 +1112,17 @@
     els.bottomHandPieces.addEventListener('keydown', handleHandKeydown);
 
     const params = new URLSearchParams(location.search);
-    if (params.has('k')) {
-      els.payload.value = params.get('k') || '';
-      loadFromPayload();
+    if (params.has('h') || params.has('k')) {
+      try {
+        const shared = parseShareParams(params);
+        els.handicap.value = shared.handicap;
+        els.payload.value = shared.payload;
+        loadFromPayload();
+      } catch (e) {
+        setStatus(e.message, 'err');
+      }
     } else {
-      setMoves([], 'KIFを貼るか、k payloadを入力してね');
+      setGame('HIRATE', [], 'KIFを貼るか、k payloadを入力してね');
     }
   }
 

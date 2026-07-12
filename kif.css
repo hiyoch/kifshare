@@ -70,7 +70,7 @@ label {
   margin: 12px 0 6px;
 }
 
-input[type="text"], textarea {
+input[type="text"], select, textarea {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -81,7 +81,7 @@ input[type="text"], textarea {
   outline: none;
 }
 
-input[type="text"]:focus, textarea:focus {
+input[type="text"]:focus, select:focus, textarea:focus {
   border-color: var(--accent);
   box-shadow: none;
 }
@@ -409,13 +409,13 @@ table.board {
 .split {
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: max-content max-content;
   gap: 12px;
   min-height: 0;
 }
 
 .split > div {
-  min-height: 0;
+  min-height: min-content;
 }
 
 .composer {
@@ -480,7 +480,7 @@ table.board {
   .card { padding: 10px; }
   .card h2 { margin-bottom: 8px; font-size: 1rem; }
   label { margin: 8px 0 4px; }
-  input[type="text"], textarea { padding: 8px 10px; }
+  input[type="text"], select, textarea { padding: 8px 10px; }
   textarea { height: clamp(90px, 22vh, 150px); }
   button { padding: 7px 10px; }
   .viewer { gap: 6px; }
