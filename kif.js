@@ -1040,8 +1040,6 @@
       els.payload.value = params.get('k') || '';
       loadFromPayload();
     } else {
-      const sample = '手合割：平手\n手数----指手---------消費時間--\n1 ７六歩(77)\n2 ３四歩(33)';
-      els.kif.value = sample;
       setMoves([], 'KIFを貼るか、k payloadを入力してね');
     }
   }
